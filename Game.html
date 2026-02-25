@@ -553,32 +553,57 @@
             // ansonsten Fallback auf Mock.
             async function generateAIResponse(entity, input) {
                 const npc = entity.npc;
-                const instructionText = `You are a wild Pokemon... [dein Prompt] ... Player says: "${input}"`;
-                const requestId = "ai_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9);
+                const pokeData = entity.data;
+                const memoryContext = npc.memory.slice(-5).map(m => `Player: "${m.player}"\nYou: "${m.response}"`).join('\n');
+                
+                const instructionText = `
+Du bist ein wildes Pokémon in einer Open-World. 
+NAME: ${npc.name || "Pokémon"}
+SPEZIES: ${entity.type}
+STIMMUNG: ${npc.mood || "neutral"}
+
+VERHALTENSREGELN:
+1. Antworte KURZ (max. 2-3 Sätze).
+2. Schreibe in der ICH-Perspektive.
+3. Handle wie ein Tier/Wesen, nicht wie ein Buchautor.
+4. Wenn der Spieler nett ist, sei neugierig. Wenn er droht, sei aggressiv.
+5. Benutze Pokémon-Laute (z.B. "Bisaa!", "Grrr") kombiniert mit kurzen Sätzen.
+
+AKTUELLER DIALOG:
+${memoryContext}
+Spieler sagt: "${input}"
+Deine Reaktion als Pokémon:`;
             
-                return new Promise((resolve) => {
-                    // Wir definieren den Handler separat, um ihn später sauber löschen zu können
-                    const messageHandler = (event) => {
+                // Wir schicken die Anfrage an das Perchance-Elternfenster
+                return new Promise((resolve, reject) => {
+                    const requestId = Math.random().toString(36).substring(7);
+                    
+                    const handler = (event) => {
                         if (event.data.type === "AI_RESPONSE" && event.data.requestId === requestId) {
-                            window.removeEventListener("message", messageHandler);
-                            resolve(event.data.text);
+                            window.removeEventListener("message", handler);
+                            const cleanResponse = event.data.text;
+                            npc.memory.push({ player: input, response: cleanResponse });
+                            resolve(cleanResponse);
+                        } else if (event.data.type === "AI_ERROR" && event.data.requestId === requestId) {
+                            window.removeEventListener("message", handler);
+                            resolve(generateMockResponse(entity, input)); // Fallback bei Fehler
                         }
                     };
             
-                    window.addEventListener("message", messageHandler);
+                    window.addEventListener("message", handler);
             
-                    // Anfrage an Perchance senden
+                    // Sende Nachricht an Perchance
                     window.parent.postMessage({
                         type: "AI_REQUEST",
                         requestId: requestId,
                         instruction: instructionText
-                    }, "*");
-            
-                    // Notfall-Timeout: Wenn die KI nach 15 Sek. nicht antwortet, Fallback nutzen
+                    }, "*"); 
+                    
+                    // Timeout nach 10 Sekunden
                     setTimeout(() => {
-                        window.removeEventListener("message", messageHandler);
-                        resolve("... (stares at you intensely) ..."); 
-                    }, 15000);
+                        window.removeEventListener("message", handler);
+                        resolve(generateMockResponse(entity, input));
+                    }, 10000);
                 });
             }
 
@@ -602,24 +627,10 @@
             
             async function getGreeting(entity) {
                 // Auch das Greeting kann generiert werden!
-                // In deiner Game.html auf GitHub anpassen:
-                const instructionText = `
-Du bist ein wildes Pokémon in einer Open-World. 
-NAME: ${npc.name || "Pokémon"}
-SPEZIES: ${entity.type}
-STIMMUNG: ${npc.mood || "neutral"}
-
-VERHALTENSREGELN:
-1. Antworte KURZ (max. 2-3 Sätze).
-2. Schreibe in der ICH-Perspektive.
-3. Handle wie ein Tier/Wesen, nicht wie ein Buchautor.
-4. Wenn der Spieler nett ist, sei neugierig. Wenn er droht, sei aggressiv.
-5. Benutze Pokémon-Laute (z.B. "Bisaa!", "Grrr") kombiniert mit kurzen Sätzen.
-
-AKTUELLER DIALOG:
-${memoryContext}
-Spieler sagt: "${input}"
-Deine Reaktion als Pokémon:`;
+                const instructionText = `You are a wild Pokemon named ${entity.npc.name} (${entity.data.name}).
+Traits: ${entity.npc.traits.join(', ')}.
+The player just approached you.
+Give a short greeting or reaction (1 sentence).`;
 
                 try {
                     if (typeof ai === 'function') {
@@ -2384,6 +2395,3 @@ Deine Reaktion als Pokémon:`;
     </script>
 </body>
 </html>
-
-
-
