@@ -554,52 +554,41 @@
             async function generateAIResponse(entity, input) {
                 const npc = entity.npc;
                 const pokeData = entity.data;
-                
-                // Prompt Konstruktion
                 const memoryContext = npc.memory.slice(-5).map(m => `Player: "${m.player}"\nYou: "${m.response}"`).join('\n');
                 
-                const instructionText = `You are a wild Pokemon.
-Species: ${pokeData.name}
-Name: ${npc.name}
-Gender: ${npc.gender}
-Type: ${pokeData.type}
-Traits: ${npc.traits.join(', ')}
-Age: ${npc.age} years
-Hunger: ${npc.hunger}% (Lower is hungrier)
-Thirst: ${npc.thirst}% (Lower is thirstier)
-
-Conversation History (Last 5 messages):
-${memoryContext}
-
-The player says to you: "${input}"
-
-Reply in character as this Pokemon. 
-Keep it short (1-2 sentences). 
-Include actions in asterisks like *tilts head*.
-Reflect your traits and current status in your response.`;
-
-                try {
-                    // Prüfen ob 'ai' (vom Plugin) verfügbar ist
-                    if (typeof ai === 'function') {
-                        const response = await ai({
-                            instruction: instructionText,
-                            stopSequences: ["\n", "Player:"], // Stop bei neuer Zeile oder Player Prefix
-                        });
-                        const cleanResponse = response.generatedText || response;
-                        
-                        // Save to Memory
-                        npc.memory.push({ player: input, response: cleanResponse });
-                        if (npc.memory.length > 20) npc.memory.shift(); // Keep only last 20 interactions
-                        
-                        return cleanResponse;
-                    } else {
-                        console.warn("AI Plugin not found. Using Mock Fallback.");
-                        return await generateMockResponse(entity, input);
-                    }
-                } catch (e) {
-                    console.error("AI Generation failed:", e);
-                    return await generateMockResponse(entity, input);
-                }
+                const instructionText = `You are a wild Pokemon... [dein restlicher Prompt] ... "${input}"`;
+            
+                // Wir schicken die Anfrage an das Perchance-Elternfenster
+                return new Promise((resolve, reject) => {
+                    const requestId = Math.random().toString(36).substring(7);
+                    
+                    const handler = (event) => {
+                        if (event.data.type === "AI_RESPONSE" && event.data.requestId === requestId) {
+                            window.removeEventListener("message", handler);
+                            const cleanResponse = event.data.text;
+                            npc.memory.push({ player: input, response: cleanResponse });
+                            resolve(cleanResponse);
+                        } else if (event.data.type === "AI_ERROR" && event.data.requestId === requestId) {
+                            window.removeEventListener("message", handler);
+                            resolve(generateMockResponse(entity, input)); // Fallback bei Fehler
+                        }
+                    };
+            
+                    window.addEventListener("message", handler);
+            
+                    // Sende Nachricht an Perchance
+                    window.parent.postMessage({
+                        type: "AI_REQUEST",
+                        requestId: requestId,
+                        instruction: instructionText
+                    }, "*"); 
+                    
+                    // Timeout nach 10 Sekunden
+                    setTimeout(() => {
+                        window.removeEventListener("message", handler);
+                        resolve(generateMockResponse(entity, input));
+                    }, 10000);
+                });
             }
 
             async function generateMockResponse(entity, input) {
@@ -2390,3 +2379,4 @@ Give a short greeting or reaction (1 sentence).`;
     </script>
 </body>
 </html>
+
