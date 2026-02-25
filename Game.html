@@ -553,41 +553,32 @@
             // ansonsten Fallback auf Mock.
             async function generateAIResponse(entity, input) {
                 const npc = entity.npc;
-                const pokeData = entity.data;
-                const memoryContext = npc.memory.slice(-5).map(m => `Player: "${m.player}"\nYou: "${m.response}"`).join('\n');
-                
-                const instructionText = `You are a wild Pokemon... [dein restlicher Prompt] ... "${input}"`;
+                const instructionText = `You are a wild Pokemon... [dein Prompt] ... Player says: "${input}"`;
+                const requestId = "ai_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9);
             
-                // Wir schicken die Anfrage an das Perchance-Elternfenster
-                return new Promise((resolve, reject) => {
-                    const requestId = Math.random().toString(36).substring(7);
-                    
-                    const handler = (event) => {
+                return new Promise((resolve) => {
+                    // Wir definieren den Handler separat, um ihn später sauber löschen zu können
+                    const messageHandler = (event) => {
                         if (event.data.type === "AI_RESPONSE" && event.data.requestId === requestId) {
-                            window.removeEventListener("message", handler);
-                            const cleanResponse = event.data.text;
-                            npc.memory.push({ player: input, response: cleanResponse });
-                            resolve(cleanResponse);
-                        } else if (event.data.type === "AI_ERROR" && event.data.requestId === requestId) {
-                            window.removeEventListener("message", handler);
-                            resolve(generateMockResponse(entity, input)); // Fallback bei Fehler
+                            window.removeEventListener("message", messageHandler);
+                            resolve(event.data.text);
                         }
                     };
             
-                    window.addEventListener("message", handler);
+                    window.addEventListener("message", messageHandler);
             
-                    // Sende Nachricht an Perchance
+                    // Anfrage an Perchance senden
                     window.parent.postMessage({
                         type: "AI_REQUEST",
                         requestId: requestId,
                         instruction: instructionText
-                    }, "*"); 
-                    
-                    // Timeout nach 10 Sekunden
+                    }, "*");
+            
+                    // Notfall-Timeout: Wenn die KI nach 15 Sek. nicht antwortet, Fallback nutzen
                     setTimeout(() => {
-                        window.removeEventListener("message", handler);
-                        resolve(generateMockResponse(entity, input));
-                    }, 10000);
+                        window.removeEventListener("message", messageHandler);
+                        resolve("... (stares at you intensely) ..."); 
+                    }, 15000);
                 });
             }
 
@@ -2379,4 +2370,5 @@ Give a short greeting or reaction (1 sentence).`;
     </script>
 </body>
 </html>
+
 
