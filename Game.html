@@ -602,10 +602,24 @@
             
             async function getGreeting(entity) {
                 // Auch das Greeting kann generiert werden!
-                const instructionText = `You are a wild Pokemon named ${entity.npc.name} (${entity.data.name}).
-Traits: ${entity.npc.traits.join(', ')}.
-The player just approached you.
-Give a short greeting or reaction (1 sentence).`;
+                // In deiner Game.html auf GitHub anpassen:
+                const instructionText = `
+Du bist ein wildes Pokémon in einer Open-World. 
+NAME: ${npc.name || "Pokémon"}
+SPEZIES: ${entity.type}
+STIMMUNG: ${npc.mood || "neutral"}
+
+VERHALTENSREGELN:
+1. Antworte KURZ (max. 2-3 Sätze).
+2. Schreibe in der ICH-Perspektive.
+3. Handle wie ein Tier/Wesen, nicht wie ein Buchautor.
+4. Wenn der Spieler nett ist, sei neugierig. Wenn er droht, sei aggressiv.
+5. Benutze Pokémon-Laute (z.B. "Bisaa!", "Grrr") kombiniert mit kurzen Sätzen.
+
+AKTUELLER DIALOG:
+${memoryContext}
+Spieler sagt: "${input}"
+Deine Reaktion als Pokémon:`;
 
                 try {
                     if (typeof ai === 'function') {
@@ -2370,5 +2384,6 @@ Give a short greeting or reaction (1 sentence).`;
     </script>
 </body>
 </html>
+
 
 
